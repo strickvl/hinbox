@@ -265,3 +265,51 @@ def test_distill_with_every_example_kept_before_is_a_no_op(tmp_path, monkeypatch
     )
     tc.cmd_distill(args)  # no FileNotFoundError from the summary
     assert not out.exists()
+
+
+def test_build_prompt_helpers_handle_effort_and_non_effort_renderers() -> None:
+    from scripts.tinker_citecheck import (
+        build_generation_prompt,
+        build_supervised_examples,
+    )
+
+    class InklingRenderer:
+        def build_generation_prompt(self, messages, effort=0.9):
+            return ("gen", effort, len(messages))
+
+        def build_supervised_examples(self, messages, train_on_what, effort=0.9):
+            return [("sup", train_on_what, effort, len(messages))]
+
+    class QwenRenderer:
+        def build_generation_prompt(self, messages, role="assistant"):
+            return ("gen_qwen", role, len(messages))
+
+        def build_supervised_examples(self, messages, train_on_what):
+            return [("sup_qwen", train_on_what, len(messages))]
+
+    class QwenVarKwRenderer:
+        def build_generation_prompt(self, messages, *args, **kwargs):
+            assert "effort" not in kwargs
+            return ("gen_var", len(messages))
+
+        def build_supervised_examples(self, messages, train_on_what, *args, **kwargs):
+            assert "effort" not in kwargs
+            return [("sup_var", train_on_what, len(messages))]
+
+    msgs = [{"role": "user", "content": "hi"}]
+    assert build_generation_prompt(InklingRenderer(), msgs, 0.25) == ("gen", 0.25, 1)
+    assert build_supervised_examples(InklingRenderer(), msgs, "last", 0.25) == [
+        ("sup", "last", 0.25, 1)
+    ]
+    assert build_generation_prompt(QwenRenderer(), msgs, 0.0) == (
+        "gen_qwen",
+        "assistant",
+        1,
+    )
+    assert build_supervised_examples(QwenRenderer(), msgs, "last", 0.0) == [
+        ("sup_qwen", "last", 1)
+    ]
+    assert build_generation_prompt(QwenVarKwRenderer(), msgs, 0.0) == ("gen_var", 1)
+    assert build_supervised_examples(QwenVarKwRenderer(), msgs, "last", 0.0) == [
+        ("sup_var", "last", 1)
+    ]

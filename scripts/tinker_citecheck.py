@@ -96,14 +96,40 @@ def _append_all(path: str, rows: list) -> None:
         f.write(text)
 
 
-def _renderer(model: str):
+def _renderer(model: str, renderer_name: str = ""):
     from tinker_cookbook import model_info, renderers
     from tinker_cookbook.tokenizer_utils import get_tokenizer
 
     base = model.split(":", 1)[0]
     tokenizer = get_tokenizer(base)
-    name = model_info.get_recommended_renderer_name(base)
+    name = renderer_name or model_info.get_recommended_renderer_name(base)
     return renderers.get_renderer(name, tokenizer), tokenizer
+
+
+def _resolve_renderer(model: str, renderer_name: str = ""):
+    return _renderer(model, renderer_name) if renderer_name else _renderer(model)
+
+
+def build_generation_prompt(renderer, messages: list, effort: float = 0.0):
+    """Build a generation prompt, passing ``effort`` only if the renderer accepts it."""
+    import inspect
+
+    if "effort" in inspect.signature(renderer.build_generation_prompt).parameters:
+        return renderer.build_generation_prompt(messages, effort=effort)
+    return renderer.build_generation_prompt(messages)
+
+
+def build_supervised_examples(
+    renderer, messages: list, train_on_what, effort: float = 0.0
+):
+    """Build supervised examples, passing ``effort`` only if the renderer accepts it."""
+    import inspect
+
+    if "effort" in inspect.signature(renderer.build_supervised_examples).parameters:
+        return renderer.build_supervised_examples(
+            messages, train_on_what, effort=effort
+        )
+    return renderer.build_supervised_examples(messages, train_on_what)
 
 
 def _datums(rows: list, renderer, effort: float, max_length: int) -> list:
@@ -112,8 +138,8 @@ def _datums(rows: list, renderer, effort: float, max_length: int) -> list:
 
     out = []
     for row in rows:
-        pairs = renderer.build_supervised_examples(
-            row["messages"], TrainOnWhat.LAST_ASSISTANT_MESSAGE, effort=effort
+        pairs = build_supervised_examples(
+            renderer, row["messages"], TrainOnWhat.LAST_ASSISTANT_MESSAGE, effort
         )
         for model_input, weights in pairs:
             if model_input.length > max_length:
@@ -143,16 +169,17 @@ def train_loop(args, rows: list, tune: list, steps: int = 0):
     import tinker
     from tinker_cookbook import hyperparam_utils
 
-    renderer, _ = _renderer(args.model)
+    renderer, _ = _resolve_renderer(args.model, getattr(args, "renderer", ""))
     data = _datums(rows, renderer, args.effort, args.max_length)
     tune_data = _datums(tune, renderer, args.effort, args.max_length)[
         : args.batch_size * 4
     ]
     print(f"{len(data)} training sequences, {len(tune_data)} tune sequences")
     service = tinker.ServiceClient()
-    client = service.create_lora_training_client(
-        base_model=args.model, rank=args.rank
-    ).result()
+    lora_kw = {"base_model": args.model, "rank": args.rank}
+    if not getattr(args, "train_unembed", True):
+        lora_kw["train_unembed"] = False
+    client = service.create_lora_training_client(**lora_kw).result()
     lr = args.lr or hyperparam_utils.get_lr(args.model)
     per_epoch = max(1, -(-len(data) // args.batch_size))  # a partial last batch counts
     total = steps or per_epoch * args.epochs
@@ -373,8 +400,8 @@ def kept_keys(log_path: str) -> set:
 def _weighted(renderer, messages: list, effort: float) -> int:
     from tinker_cookbook.renderers import TrainOnWhat
 
-    pairs = renderer.build_supervised_examples(
-        messages, TrainOnWhat.LAST_ASSISTANT_MESSAGE, effort=effort
+    pairs = build_supervised_examples(
+        renderer, messages, TrainOnWhat.LAST_ASSISTANT_MESSAGE, effort
     )
     return int(sum(float(w.sum()) for _, w in pairs))
 
@@ -382,7 +409,7 @@ def _weighted(renderer, messages: list, effort: float) -> int:
 def cmd_distill(args) -> None:
     import tinker
 
-    renderer, _ = _renderer(args.model)
+    renderer, _ = _resolve_renderer(args.model, getattr(args, "renderer", ""))
     service = tinker.ServiceClient()
     if args.checkpoint in (None, "", "base"):
         sampler = _resolve(service.create_sampling_client(base_model=args.model))
@@ -419,7 +446,7 @@ def cmd_distill(args) -> None:
         while queue and len(pending) < args.workers:
             prompt, gold, ids = queue.pop(0)
             asked = hinted_prompt(prompt, gold) if args.hint and gold else prompt
-            model_input = renderer.build_generation_prompt(asked, effort=args.effort)
+            model_input = build_generation_prompt(renderer, asked, args.effort)
             future = sampler.sample(
                 prompt=model_input, num_samples=args.samples, sampling_params=params
             )
@@ -503,9 +530,7 @@ def _sample_rows(sampler, renderer, prompts: list, args, out_path: str = "") -> 
     while queue or pending:
         while queue and len(pending) < workers:
             row = queue.pop(0)
-            prompt = renderer.build_generation_prompt(
-                row["messages"], effort=args.effort
-            )
+            prompt = build_generation_prompt(renderer, row["messages"], args.effort)
             future = sampler.sample(
                 prompt=prompt, num_samples=1, sampling_params=params
             )
@@ -548,9 +573,7 @@ def _sample_votes(sampler, renderer, prompts: list, args, out_path: str) -> list
     while queue or pending:
         while queue and len(pending) < args.workers:
             row = queue.pop(0)
-            prompt = renderer.build_generation_prompt(
-                row["messages"], effort=args.effort
-            )
+            prompt = build_generation_prompt(renderer, row["messages"], args.effort)
             future = sampler.sample(
                 prompt=prompt, num_samples=args.votes, sampling_params=params
             )
@@ -582,7 +605,7 @@ def _sample_votes(sampler, renderer, prompts: list, args, out_path: str) -> list
 def cmd_smoke(args) -> None:
     rows = _read(args.data)[: args.batch_size * 15]
     client = train_loop(args, rows, [], steps=15)
-    renderer, _ = _renderer(args.model)
+    renderer, _ = _resolve_renderer(args.model, getattr(args, "renderer", ""))
     sampler = _resolve(client.save_weights_and_get_sampling_client(name="smoke"))
     for r in _sample_rows(sampler, renderer, _read(args.prompts)[:3], args):
         print(
@@ -683,7 +706,7 @@ def cmd_train(args) -> None:
 def cmd_sample(args) -> None:
     import tinker
 
-    renderer, _ = _renderer(args.model)
+    renderer, _ = _resolve_renderer(args.model, getattr(args, "renderer", ""))
     service = tinker.ServiceClient()
     if args.checkpoint == "base":
         sampler = _resolve(service.create_sampling_client(base_model=args.model))
@@ -725,6 +748,15 @@ def main() -> None:
     p = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     p.add_argument("step", choices=["smoke", "train", "sample", "distill", "download"])
     p.add_argument("--model", default=FREE_MODEL)
+    p.add_argument(
+        "--renderer", default="", help="override tinker_cookbook renderer name"
+    )
+    p.add_argument(
+        "--no-train-unembed",
+        dest="train_unembed",
+        action="store_false",
+        help="leave lm_head/unembed_tokens frozen (clean PEFT LoRA export for Qwen)",
+    )
     p.add_argument("--data")
     p.add_argument("--tune")
     p.add_argument("--prompts")

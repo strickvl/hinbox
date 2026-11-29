@@ -132,7 +132,12 @@ def tinker_sample(
 
     from scripts import tinker_citecheck as tc
 
-    renderer, _ = tc._renderer(cfg["model"])
+    renderer_name = cfg.get("renderer", "")
+    renderer, _ = (
+        tc._renderer(cfg["model"], renderer_name)
+        if renderer_name
+        else tc._renderer(cfg["model"])
+    )
     service = tinker.ServiceClient()
     if checkpoint == "base":
         sampler = tc._resolve(service.create_sampling_client(base_model=cfg["model"]))
@@ -372,6 +377,8 @@ def training_config(a: argparse.Namespace) -> Dict[str, Any]:
     """What ``scripts/tinker_citecheck.py`` / ``scripts/tinker_dpo.py`` read."""
     return {
         "model": a.model,
+        "renderer": a.renderer,
+        "train_unembed": a.train_unembed,
         "name": a.name,
         "method": a.method,
         "beta": a.beta,
@@ -407,6 +414,15 @@ def main(argv: Optional[List[str]] = None) -> None:
     p.add_argument("--data-dir", required=True)
     p.add_argument("--articles", required=True)
     p.add_argument("--model", default=FREE_MODEL)
+    p.add_argument(
+        "--renderer", default="", help="override tinker_cookbook renderer name"
+    )
+    p.add_argument(
+        "--no-train-unembed",
+        dest="train_unembed",
+        action="store_false",
+        help="leave lm_head/unembed_tokens frozen (clean PEFT LoRA export for Qwen)",
+    )
     p.add_argument("--name", default="citecheck")
     p.add_argument("--method", choices=["sft", "dpo", "grpo"], default="sft")
     p.add_argument("--beta", type=float, default=0.1, help="DPO KL beta")

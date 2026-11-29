@@ -51,14 +51,10 @@ def _append(path: str, row: Dict[str, Any]) -> None:
         f.write(json.dumps(row, ensure_ascii=False) + "\n")
 
 
-def _renderer(model: str) -> Tuple[Any, Any]:
-    from tinker_cookbook import model_info, renderers
-    from tinker_cookbook.tokenizer_utils import get_tokenizer
+def _renderer(model: str, renderer_name: str = "") -> Tuple[Any, Any]:
+    from scripts.tinker_citecheck import _renderer as _tc_renderer
 
-    base = model.split(":", 1)[0]
-    tokenizer = get_tokenizer(base)
-    name = model_info.get_recommended_renderer_name(base)
-    return renderers.get_renderer(name, tokenizer), tokenizer
+    return _tc_renderer(model, renderer_name)
 
 
 def _is_yes(level: Optional[str]) -> bool:
@@ -359,7 +355,7 @@ def _eval_tune(
 ) -> Dict[str, float]:
     from tinker import types
 
-    from scripts.tinker_citecheck import _parts
+    from scripts.tinker_citecheck import _parts, build_generation_prompt
 
     params = types.SamplingParams(
         max_tokens=max_tokens, temperature=0.0, stop=renderer.get_stop_sequences()
@@ -369,7 +365,7 @@ def _eval_tune(
     counts: Counter = Counter()
 
     def _run_one(row: Dict[str, Any]) -> Tuple[Dict[str, Any], Any]:
-        mi = renderer.build_generation_prompt(row["messages"], effort=effort)
+        mi = build_generation_prompt(renderer, row["messages"], effort)
         resp = sampler.sample(prompt=mi, num_samples=1, sampling_params=params).result()
         return row, resp.sequences[0]
 
@@ -419,16 +415,17 @@ def train_grpo_loop(
     from tinker import types
     from tinker.types.tensor_data import TensorData
 
-    from scripts.tinker_citecheck import _parts
+    from scripts.tinker_citecheck import _parts, build_generation_prompt
 
-    renderer, _ = _renderer(args.model)
+    renderer, _ = _renderer(args.model, getattr(args, "renderer", ""))
     if not train_rows:
         sys.exit("no training prompts")
 
     service = tinker.ServiceClient()
-    client = service.create_lora_training_client(
-        base_model=args.model, rank=args.rank
-    ).result()
+    lora_kw: Dict[str, Any] = {"base_model": args.model, "rank": args.rank}
+    if not getattr(args, "train_unembed", True):
+        lora_kw["train_unembed"] = False
+    client = service.create_lora_training_client(**lora_kw).result()
 
     group_size = int(getattr(args, "group_size", 6))
     temp = float(getattr(args, "temperature", 0.7))
@@ -500,9 +497,7 @@ def train_grpo_loop(
                 row: Dict[str, Any],
                 _sampler: Any = sampler,
             ) -> Tuple[Dict[str, Any], Any, Any]:
-                mi = renderer.build_generation_prompt(
-                    row["messages"], effort=args.effort
-                )
+                mi = build_generation_prompt(renderer, row["messages"], args.effort)
                 resp = _sampler.sample(
                     prompt=mi, num_samples=group_size, sampling_params=params
                 ).result()
@@ -701,6 +696,15 @@ def main() -> None:
     p = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     p.add_argument("step", choices=["prepare", "train"])
     p.add_argument("--model", default=FREE_MODEL)
+    p.add_argument(
+        "--renderer", default="", help="override tinker_cookbook renderer name"
+    )
+    p.add_argument(
+        "--no-train-unembed",
+        dest="train_unembed",
+        action="store_false",
+        help="leave lm_head/unembed_tokens frozen (clean PEFT LoRA export for Qwen)",
+    )
     p.add_argument("--export")
     p.add_argument("--log")
     p.add_argument("--planted")

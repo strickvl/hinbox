@@ -59,14 +59,10 @@ def _resolve(x: Any) -> Any:
     return x.result() if hasattr(x, "result") else x
 
 
-def _renderer(model: str) -> Tuple[Any, Any]:
-    from tinker_cookbook import model_info, renderers
-    from tinker_cookbook.tokenizer_utils import get_tokenizer
+def _renderer(model: str, renderer_name: str = "") -> Tuple[Any, Any]:
+    from scripts.tinker_citecheck import _renderer as _tc_renderer
 
-    base = model.split(":", 1)[0]
-    tokenizer = get_tokenizer(base)
-    name = model_info.get_recommended_renderer_name(base)
-    return renderers.get_renderer(name, tokenizer), tokenizer
+    return _tc_renderer(model, renderer_name)
 
 
 def _is_yes(level: Optional[str]) -> bool:
@@ -152,9 +148,13 @@ def cmd_prepare(args: argparse.Namespace) -> None:
 def cmd_collect(args: argparse.Namespace) -> None:
     import tinker
 
-    from scripts.tinker_citecheck import _parts, reply_levels
+    from scripts.tinker_citecheck import (
+        _parts,
+        build_generation_prompt,
+        reply_levels,
+    )
 
-    renderer, _ = _renderer(args.model)
+    renderer, _ = _renderer(args.model, getattr(args, "renderer", ""))
     service = tinker.ServiceClient()
     if args.checkpoint in (None, "", "base"):
         sampler = _resolve(service.create_sampling_client(base_model=args.model))
@@ -188,8 +188,8 @@ def cmd_collect(args: argparse.Namespace) -> None:
                 temperature=temp,
                 stop=renderer.get_stop_sequences(),
             )
-            model_input = renderer.build_generation_prompt(
-                row["messages"], effort=args.effort
+            model_input = build_generation_prompt(
+                renderer, row["messages"], args.effort
             )
             fut = sampler.sample(
                 prompt=model_input, num_samples=n_samples, sampling_params=params
@@ -341,16 +341,18 @@ def _build_pair_datums(
     from tinker_cookbook.renderers import TrainOnWhat
     from tinker_cookbook.supervised.common import datum_from_model_input_weights
 
+    from scripts.tinker_citecheck import build_supervised_examples
+
     out = []
     skipped = 0
     for p in pairs:
         c_msgs = p["messages"] + [p["chosen"]]
         r_msgs = p["messages"] + [p["rejected"]]
-        c_mi, c_w = renderer.build_supervised_examples(
-            c_msgs, TrainOnWhat.LAST_ASSISTANT_MESSAGE, effort=effort
+        c_mi, c_w = build_supervised_examples(
+            renderer, c_msgs, TrainOnWhat.LAST_ASSISTANT_MESSAGE, effort
         )[0]
-        r_mi, r_w = renderer.build_supervised_examples(
-            r_msgs, TrainOnWhat.LAST_ASSISTANT_MESSAGE, effort=effort
+        r_mi, r_w = build_supervised_examples(
+            renderer, r_msgs, TrainOnWhat.LAST_ASSISTANT_MESSAGE, effort
         )[0]
         if c_mi.length > max_length or r_mi.length > max_length:
             skipped += 1
@@ -481,7 +483,7 @@ def train_dpo_loop(
     returns ``(checkpoint_row, log_rows)``."""
     import tinker
 
-    renderer, _ = _renderer(args.model)
+    renderer, _ = _renderer(args.model, getattr(args, "renderer", ""))
     train_pairs = _build_pair_datums(train_rows, renderer, args.effort, args.max_length)
     tune_pairs = (
         _build_pair_datums(tune_rows, renderer, args.effort, args.max_length)
@@ -501,9 +503,10 @@ def train_dpo_loop(
             model_path=init_sampler or init_state
         ).result()
     else:
-        client = service.create_lora_training_client(
-            base_model=args.model, rank=args.rank
-        ).result()
+        lora_kw: Dict[str, Any] = {"base_model": args.model, "rank": args.rank}
+        if not getattr(args, "train_unembed", True):
+            lora_kw["train_unembed"] = False
+        client = service.create_lora_training_client(**lora_kw).result()
         ref_client = _resolve(service.create_sampling_client(base_model=args.model))
 
     t0 = time.perf_counter()
@@ -611,6 +614,15 @@ def main() -> None:
     p = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     p.add_argument("step", choices=["prepare", "collect", "pair", "train"])
     p.add_argument("--model", default=FREE_MODEL)
+    p.add_argument(
+        "--renderer", default="", help="override tinker_cookbook renderer name"
+    )
+    p.add_argument(
+        "--no-train-unembed",
+        dest="train_unembed",
+        action="store_false",
+        help="leave lm_head/unembed_tokens frozen (clean PEFT LoRA export for Qwen)",
+    )
     p.add_argument("--export")
     p.add_argument("--log")
     p.add_argument("--planted")
