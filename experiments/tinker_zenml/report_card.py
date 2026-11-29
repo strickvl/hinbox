@@ -271,8 +271,18 @@ def render(
         )
     steps = len(loss_log)
     tune = [r["tune_nll"] for r in loss_log if r.get("tune_nll") is not None]
+    method = cfg.get("method", "sft")
+    ln = ", mean-tok" if cfg.get("length_norm") else ""
+    sa = f", sft={cfg['sft_alpha']}" if cfg.get("sft_alpha") else ""
+    if method == "dpo":
+        method_str = f"dpo (beta={cfg.get('beta', 0.1)}{ln}{sa})"
+    elif method == "grpo":
+        method_str = f"grpo (G={cfg.get('group_size', 6)}, {cfg.get('loss_fn', 'importance_sampling')})"
+    else:
+        method_str = "sft"
     settings = {
         "model": cfg.get("model"),
+        "method": method_str,
         "LoRA rank": cfg.get("rank"),
         "learning rate": cfg.get("lr") or "cookbook default",
         "epochs": cfg.get("epochs"),

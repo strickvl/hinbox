@@ -498,13 +498,20 @@ def _sample_rows(sampler, renderer, prompts: list, args, out_path: str = "") -> 
     params = tinker.SamplingParams(
         max_tokens=args.max_tokens, temperature=0.0, stop=renderer.get_stop_sequences()
     )
-    replies = []
-    for row in prompts:
-        prompt = renderer.build_generation_prompt(row["messages"], effort=args.effort)
-        start = time.perf_counter()
-        resp = sampler.sample(
-            prompt=prompt, num_samples=1, sampling_params=params
-        ).result()
+    replies, pending, queue = [], [], list(prompts)
+    workers = max(1, getattr(args, "workers", 1))
+    while queue or pending:
+        while queue and len(pending) < workers:
+            row = queue.pop(0)
+            prompt = renderer.build_generation_prompt(
+                row["messages"], effort=args.effort
+            )
+            future = sampler.sample(
+                prompt=prompt, num_samples=1, sampling_params=params
+            )
+            pending.append((row, prompt, future, time.perf_counter()))
+        row, prompt, future, start = pending.pop(0)
+        resp = _resolve(future)
         tokens = resp.sequences[0].tokens
         message, _ = renderer.parse_response(tokens)
         thinking, content = _parts(message)
@@ -519,6 +526,10 @@ def _sample_rows(sampler, renderer, prompts: list, args, out_path: str = "") -> 
         replies.append(out)
         if out_path:
             _append(out_path, out)
+        if len(replies) % 20 == 0 or len(replies) == len(prompts):
+            print(
+                f"{len(replies)}/{len(prompts)} prompts ({out['seconds']} s, {out['output_tokens']} tok)"
+            )
     return replies
 
 

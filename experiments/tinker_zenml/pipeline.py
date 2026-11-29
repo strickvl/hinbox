@@ -77,12 +77,33 @@ def _count(path: str) -> int:
 
 def tinker_train(data_dir: str, cfg: Dict[str, Any]) -> Dict[str, Any]:
     """Train on ``train.jsonl`` (loss on ``tune.jsonl``); the checkpoint row
-    and the training log."""
-    from scripts import tinker_citecheck as tc
-
+    and the training log. Supports SFT (default), DPO, and GRPO."""
     out = _path(data_dir, "tinker")
     os.makedirs(out, exist_ok=True)
     args = SimpleNamespace(out=out, **cfg)
+    if cfg.get("method") == "dpo":
+        from scripts import tinker_dpo as td
+
+        row, log_rows = td.train_dpo_loop(
+            args,
+            _rows(_path(data_dir, "train.jsonl")),
+            _rows(_path(data_dir, "tune.jsonl")),
+            steps=cfg.get("steps", 0),
+        )
+        return {"checkpoint": row, "log": log_rows}
+    if cfg.get("method") == "grpo":
+        from scripts import tinker_grpo as tg
+
+        row, log_rows = tg.train_grpo_loop(
+            args,
+            _rows(_path(data_dir, "train.jsonl")),
+            _rows(_path(data_dir, "tune.jsonl")),
+            steps=cfg.get("steps", 0),
+        )
+        return {"checkpoint": row, "log": log_rows}
+
+    from scripts import tinker_citecheck as tc
+
     log_path = os.path.join(out, "train_log.jsonl")
     earlier = _count(log_path)  # rows from earlier runs in this folder
     client = tc.train_loop(
@@ -178,22 +199,54 @@ def train_on_tinker(
     result = tinker_train(data_dir, cfg)
     log = result["log"]
     last = log[-1] if log else {}
-    tune = [r["tune_nll"] for r in log if "tune_nll" in r]
-    log_metadata(
-        metadata={
-            "checkpoint": result["checkpoint"],
-            "steps": len(log),
-            "train_examples": counts["train"],
-            "final_train_nll": last.get("train_nll"),
-            "final_tune_nll": tune[-1] if tune else None,
-            "best_tune_nll": min(tune) if tune else None,
-            "minutes": round((time.monotonic() - started) / 60, 1),
-            "config": cfg,
-        }
-    )
-    curve = [
-        {k: r[k] for k in ("step", "train_nll", "tune_nll") if k in r} for r in log
-    ]
+    train_key = "dpo_loss" if cfg.get("method") == "dpo" else "train_nll"
+    tune_key = "tune_dpo_loss" if cfg.get("method") == "dpo" else "tune_nll"
+    tune = [r[tune_key] for r in log if tune_key in r]
+    meta: Dict[str, Any] = {
+        "checkpoint": result["checkpoint"],
+        "method": cfg.get("method", "sft"),
+        "steps": len(log),
+        "train_examples": counts["train"],
+        "final_train_nll": last.get(train_key),
+        "final_tune_nll": tune[-1] if tune else None,
+        "best_tune_nll": min(tune) if tune else None,
+        "minutes": round((time.monotonic() - started) / 60, 1),
+        "config": cfg,
+    }
+    if cfg.get("method") == "dpo":
+        tune_acc = [r["tune_accuracy"] for r in log if "tune_accuracy" in r]
+        tune_margin = [r["tune_margin"] for r in log if "tune_margin" in r]
+        meta.update(
+            {
+                "dpo_beta": cfg.get("beta"),
+                "final_train_accuracy": last.get("accuracy"),
+                "final_train_margin": last.get("margin"),
+                "final_tune_accuracy": tune_acc[-1] if tune_acc else None,
+                "best_tune_accuracy": max(tune_acc) if tune_acc else None,
+                "final_tune_margin": tune_margin[-1] if tune_margin else None,
+            }
+        )
+    elif cfg.get("method") == "grpo":
+        tune_rew = [r["tune_reward"] for r in log if "tune_reward" in r]
+        meta.update(
+            {
+                "group_size": cfg.get("group_size"),
+                "loss_fn": cfg.get("loss_fn"),
+                "final_train_reward": last.get("mean_reward"),
+                "final_format_fail_rate": last.get("format_fail_rate"),
+                "final_tune_reward": tune_rew[-1] if tune_rew else None,
+                "best_tune_reward": max(tune_rew) if tune_rew else None,
+            }
+        )
+    log_metadata(metadata=meta)
+    curve = []
+    for r in log:
+        pt: Dict[str, float] = {"step": r["step"]}
+        if train_key in r:
+            pt["train_nll"] = r[train_key]
+        if tune_key in r:
+            pt["tune_nll"] = r[tune_key]
+        curve.append(pt)
     return result["checkpoint"]["sampler"], curve
 
 
@@ -316,10 +369,25 @@ def citecheck_finetune(
 
 
 def training_config(a: argparse.Namespace) -> Dict[str, Any]:
-    """What ``scripts/tinker_citecheck.py``'s training and sampling read."""
+    """What ``scripts/tinker_citecheck.py`` / ``scripts/tinker_dpo.py`` read."""
     return {
         "model": a.model,
         "name": a.name,
+        "method": a.method,
+        "beta": a.beta,
+        "length_norm": a.length_norm,
+        "sft_alpha": a.sft_alpha,
+        "group_size": a.group_size,
+        "temperature": a.temperature,
+        "rollout_max_tokens": a.rollout_max_tokens,
+        "loss_fn": a.loss_fn,
+        "false_pass_penalty": a.false_pass_penalty,
+        "false_doubt_penalty": a.false_doubt_penalty,
+        "bad_format_penalty": a.bad_format_penalty,
+        "short_bonus": a.short_bonus,
+        "short_tokens": a.short_tokens,
+        "save_best_tune": a.save_best_tune,
+        "max_train_minutes": a.max_train_minutes,
         "effort": a.effort,
         "rank": a.rank,
         "lr": a.lr,
@@ -329,6 +397,8 @@ def training_config(a: argparse.Namespace) -> Dict[str, Any]:
         "eval_every": a.eval_every,
         "max_length": a.max_length,
         "max_tokens": a.max_tokens,
+        "workers": a.workers,
+        "seed": a.seed,
     }
 
 
@@ -338,6 +408,35 @@ def main(argv: Optional[List[str]] = None) -> None:
     p.add_argument("--articles", required=True)
     p.add_argument("--model", default=FREE_MODEL)
     p.add_argument("--name", default="citecheck")
+    p.add_argument("--method", choices=["sft", "dpo", "grpo"], default="sft")
+    p.add_argument("--beta", type=float, default=0.1, help="DPO KL beta")
+    p.add_argument(
+        "--length-norm",
+        action="store_true",
+        help="DPO: mean logprob per token instead of raw sum",
+    )
+    p.add_argument(
+        "--sft-alpha",
+        type=float,
+        default=0.0,
+        help="DPO RPO anchor weight on mean NLL(chosen)",
+    )
+    p.add_argument("--group-size", type=int, default=6, help="GRPO rollouts per prompt")
+    p.add_argument("--temperature", type=float, default=0.7, help="GRPO rollout temp")
+    p.add_argument("--rollout-max-tokens", type=int, default=4096, help="GRPO max tok")
+    p.add_argument("--loss-fn", default="importance_sampling", help="GRPO loss_fn")
+    p.add_argument("--false-pass-penalty", type=float, default=-1.5)
+    p.add_argument("--false-doubt-penalty", type=float, default=-1.0)
+    p.add_argument("--bad-format-penalty", type=float, default=-2.0)
+    p.add_argument("--short-bonus", type=float, default=0.0)
+    p.add_argument("--short-tokens", type=int, default=700)
+    p.add_argument("--save-best-tune", action="store_true")
+    p.add_argument(
+        "--max-train-minutes",
+        type=float,
+        default=0.0,
+        help="GRPO: stop training cleanly after N minutes so test eval and report card always finish",
+    )
     p.add_argument("--effort", type=float, default=0.0)
     p.add_argument("--rank", type=int, default=32)
     p.add_argument("--lr", type=float, default=0.0, help="0 = the cookbook's value")
@@ -347,6 +446,8 @@ def main(argv: Optional[List[str]] = None) -> None:
     p.add_argument("--eval-every", type=int, default=20)
     p.add_argument("--max-length", type=int, default=32768)
     p.add_argument("--max-tokens", type=int, default=2048)
+    p.add_argument("--workers", type=int, default=8)
+    p.add_argument("--seed", type=int, default=0)
     p.add_argument(
         "--kitaru", action="store_true", help="also run the Kitaru experiment"
     )
