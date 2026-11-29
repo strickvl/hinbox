@@ -394,6 +394,7 @@ def training_config(a: argparse.Namespace) -> Dict[str, Any]:
         "short_bonus": a.short_bonus,
         "short_tokens": a.short_tokens,
         "save_best_tune": a.save_best_tune,
+        "save_external": a.save_external,
         "max_train_minutes": a.max_train_minutes,
         "effort": a.effort,
         "rank": a.rank,
@@ -447,6 +448,11 @@ def main(argv: Optional[List[str]] = None) -> None:
     p.add_argument("--short-bonus", type=float, default=0.0)
     p.add_argument("--short-tokens", type=int, default=700)
     p.add_argument("--save-best-tune", action="store_true")
+    p.add_argument(
+        "--save-external",
+        action="store_true",
+        help="GRPO: also save downloadable external_weights LoRA checkpoints for local export",
+    )
     p.add_argument(
         "--max-train-minutes",
         type=float,

@@ -439,11 +439,13 @@ def train_grpo_loop(
     short_bonus = float(getattr(args, "short_bonus", 0.0))
     short_tokens = int(getattr(args, "short_tokens", 700))
     save_best = bool(getattr(args, "save_best_tune", False))
+    save_external = bool(getattr(args, "save_external", False))
     max_train_minutes = float(getattr(args, "max_train_minutes", 0.0))
     train_t0 = time.monotonic()
     stopped_early = False
     best_tune_reward = -1e9
     best_sampler_path = ""
+    best_external_path = ""
     best_step = -1
 
     n = len(train_rows)
@@ -624,6 +626,15 @@ def train_grpo_loop(
                     ).result()
                     best_sampler_path = saved_best.path
                     rec["saved_best"] = best_sampler_path
+                    if save_external:
+                        best_external_path = (
+                            client.save_weights_external(
+                                f"{args.name}-best-s{step}-ext"
+                            )
+                            .result()
+                            .path
+                        )
+                        rec["saved_best_external"] = best_external_path
             print(json.dumps(rec))
             _append(log_path, rec)
             log_rows.append(rec)
@@ -657,6 +668,13 @@ def train_grpo_loop(
             ).result()
             best_sampler_path = saved_best.path
             log_rows[-1]["saved_best"] = best_sampler_path
+            if save_external:
+                best_external_path = (
+                    client.save_weights_external(f"{args.name}-best-s{best_step}-ext")
+                    .result()
+                    .path
+                )
+                log_rows[-1]["saved_best_external"] = best_external_path
         print(json.dumps({"step": log_rows[-1]["step"], "final_eval": True, **tune_m}))
         _append(log_path, {"step": log_rows[-1]["step"], "final_eval": True, **tune_m})
 
@@ -666,6 +684,11 @@ def train_grpo_loop(
         else None
     )
     final_sampler = client.save_weights_for_sampler(args.name).result()
+    final_external_path = (
+        client.save_weights_external(f"{args.name}-ext").result().path
+        if save_external
+        else None
+    )
     chosen_sampler = best_sampler_path or final_sampler.path
     ckpt = {
         "name": args.name,
@@ -673,6 +696,9 @@ def train_grpo_loop(
         "sampler": chosen_sampler,
         "final_sampler": final_sampler.path,
         "best_sampler": best_sampler_path or None,
+        "external": best_external_path or final_external_path,
+        "final_external": final_external_path,
+        "best_external": best_external_path or None,
         "best_step": best_step if best_step >= 0 else None,
         "stopped_early": stopped_early,
         "train_minutes": round((time.monotonic() - train_t0) / 60.0, 1),
@@ -735,6 +761,11 @@ def main() -> None:
     p.add_argument("--short-bonus", type=float, default=0.0)
     p.add_argument("--short-tokens", type=int, default=700)
     p.add_argument("--save-best-tune", action="store_true")
+    p.add_argument(
+        "--save-external",
+        action="store_true",
+        help="also save downloadable external_weights LoRA checkpoints (for local GGUF export)",
+    )
     p.add_argument(
         "--max-train-minutes",
         type=float,
