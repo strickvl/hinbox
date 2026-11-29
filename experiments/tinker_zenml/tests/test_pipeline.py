@@ -250,3 +250,206 @@ def test_the_report_card_renders_when_a_rate_has_no_labelled_claims(zen):
     for baselines in (None, {"Other": {"good_doubted": 2}}):
         page = render(report, [], {"name": "c"}, baselines)
         assert "n/a" in page and "25.0%" in page
+
+
+def test_dpo_pipeline_logs_dpo_metadata_and_loss_curve(zen, tmp_path, monkeypatch):
+    p = zen
+    d = tmp_path / "data"
+    d.mkdir()
+    _data(d)
+    seen = {}
+
+    def train(data_dir, cfg):
+        seen["cfg"] = cfg
+        return {
+            "checkpoint": {
+                "name": cfg["name"],
+                "sampler": "tinker://run-dpo/sampler_weights/dpo-v1",
+                "method": "dpo",
+            },
+            "log": [
+                {
+                    "step": 0,
+                    "dpo_loss": 0.693,
+                    "accuracy": 0.5,
+                    "margin": 0.0,
+                    "tune_dpo_loss": 0.690,
+                    "tune_accuracy": 0.55,
+                    "tune_margin": 0.02,
+                },
+                {
+                    "step": 1,
+                    "dpo_loss": 0.510,
+                    "accuracy": 0.8,
+                    "margin": 0.4,
+                    "tune_dpo_loss": 0.540,
+                    "tune_accuracy": 0.75,
+                    "tune_margin": 0.35,
+                },
+            ],
+        }
+
+    def sample(checkpoint, prompts, out, cfg):
+        levels = ["partial", "partial", "supported", "supported"]
+        rows = [
+            {
+                "item_ids": [f"i{k}"],
+                "reply": _reply(lv),
+                "output_tokens": 50,
+                "seconds": 0.4,
+            }
+            for k, lv in enumerate(levels)
+        ]
+        _write(out, rows)
+        return rows
+
+    monkeypatch.setattr(p, "tinker_train", train)
+    monkeypatch.setattr(p, "tinker_sample", sample)
+    p.main(
+        [
+            "--data-dir",
+            str(d),
+            "--articles",
+            "unused.parquet",
+            "--method",
+            "dpo",
+            "--beta",
+            "0.2",
+            "--lr",
+            "1e-5",
+            "--name",
+            "dpo-v1",
+        ]
+    )
+
+    assert seen["cfg"]["method"] == "dpo" and seen["cfg"]["beta"] == 0.2
+    from zenml.client import Client
+
+    run = Client().get_pipeline("citecheck_finetune").last_run
+    meta = run.steps["train_on_tinker"].run_metadata
+    assert meta["method"] == "dpo"
+    assert meta["dpo_beta"] == 0.2
+    assert meta["best_tune_nll"] == 0.540
+    assert meta["best_tune_accuracy"] == 0.75
+    assert meta["final_tune_margin"] == 0.35
+    card = run.steps["report_card"].outputs["training_report"][0].load()
+    assert "dpo (beta=0.2)" in card and "0.0%" in card
+
+
+def test_grpo_pipeline_logs_grpo_metadata_and_report_card(zen, tmp_path, monkeypatch):
+    p = zen
+    d = tmp_path / "data"
+    d.mkdir()
+    _data(d)
+    seen = {}
+
+    def train(data_dir, cfg):
+        seen["cfg"] = cfg
+        return {
+            "checkpoint": {
+                "name": cfg["name"],
+                "sampler": "tinker://run-grpo/sampler_weights/grpo-v1",
+                "method": "grpo",
+            },
+            "log": [
+                {
+                    "step": 0,
+                    "mean_reward": 0.1,
+                    "train_nll": 0.9,
+                    "format_fail_rate": 0.05,
+                    "tune_reward": 0.2,
+                    "tune_nll": 0.8,
+                },
+                {
+                    "step": 1,
+                    "mean_reward": 0.5,
+                    "train_nll": 0.5,
+                    "format_fail_rate": 0.0,
+                    "tune_reward": 0.45,
+                    "tune_nll": 0.55,
+                },
+            ],
+        }
+
+    def sample(checkpoint, prompts, out, cfg):
+        levels = ["partial", "partial", "supported", "supported"]
+        rows = [
+            {
+                "item_ids": [f"i{k}"],
+                "reply": _reply(lv),
+                "output_tokens": 50,
+                "seconds": 0.4,
+            }
+            for k, lv in enumerate(levels)
+        ]
+        _write(out, rows)
+        return rows
+
+    monkeypatch.setattr(p, "tinker_train", train)
+    monkeypatch.setattr(p, "tinker_sample", sample)
+    p.main(
+        [
+            "--data-dir",
+            str(d),
+            "--articles",
+            "unused.parquet",
+            "--method",
+            "grpo",
+            "--group-size",
+            "6",
+            "--lr",
+            "5e-5",
+            "--name",
+            "grpo-v1",
+        ]
+    )
+
+    assert seen["cfg"]["method"] == "grpo" and seen["cfg"]["group_size"] == 6
+    from zenml.client import Client
+
+    run = Client().get_pipeline("citecheck_finetune").last_run
+    meta = run.steps["train_on_tinker"].run_metadata
+    assert meta["method"] == "grpo"
+    assert meta["group_size"] == 6
+    assert meta["best_tune_reward"] == 0.45
+    assert meta["final_format_fail_rate"] == 0.0
+    card = run.steps["report_card"].outputs["training_report"][0].load()
+    assert "grpo (G=6, importance_sampling)" in card and "0.0%" in card
+
+
+def test_grpo_score_rollout_handles_multi_claim_and_strict_format():
+    from scripts.tinker_grpo import reward_rollout, score_rollout
+
+    # Single-claim compatibility
+    rew, tag = reward_rollout(
+        "1. Reasoning: matches. Support_level: supported", "supported"
+    )
+    assert rew == 1.0 and tag == "good_ok"
+
+    # Multi-claim partial credit: 2 of 3 right, 1 false pass (-1.0) -> (1+1-1)/3
+    reply = (
+        "1. Reasoning: matches. Support_level: supported\n"
+        "2. Reasoning: missing date. Support_level: partial\n"
+        "3. Reasoning: ok. Support_level: supported"
+    )
+    rew, counts = score_rollout(
+        reply,
+        ["supported", "partial", "partial"],
+        false_pass_penalty=-1.0,
+        false_doubt_penalty=-1.0,
+    )
+    assert abs(rew - (1.0 / 3.0)) < 1e-9
+    assert counts == {"good_ok": 1, "wrong_caught": 1, "wrong_passed": 1}
+
+    # Multi-claim strict format fail when 1 of 3 drops Support_level:
+    bad_reply = (
+        "1. Reasoning: matches. Support_level: supported\n"
+        "2. Reasoning: missing date. partial\n"
+        "3. Reasoning: ok. Support_level: supported"
+    )
+    rew, counts = score_rollout(
+        bad_reply,
+        ["supported", "partial", "partial"],
+        bad_format_penalty=-2.0,
+    )
+    assert rew == -2.0 and counts == {"bad_format": 1}

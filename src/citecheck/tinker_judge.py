@@ -127,8 +127,11 @@ def _sampler(model: str) -> Tuple[Any, Any]:
                 sampler = service.create_sampling_client(base_model=base)
             sampler = sampler.result() if hasattr(sampler, "result") else sampler
             tokenizer_name = base.split(":", 1)[0]
+            renderer_name = os.getenv("HINBOX_TINKER_RENDERER") or (
+                model_info.get_recommended_renderer_name(tokenizer_name)
+            )
             renderer = renderers.get_renderer(
-                model_info.get_recommended_renderer_name(tokenizer_name),
+                renderer_name,
                 get_tokenizer(tokenizer_name),
             )
             _clients[model] = (sampler, renderer)
@@ -188,7 +191,12 @@ def tinker_verdicts(
 
     effort, settings = sampling_settings(max_tokens)
     sampler, renderer = _sampler(model)
-    prompt = renderer.build_generation_prompt(messages, effort=effort)
+    import inspect
+
+    if "effort" in inspect.signature(renderer.build_generation_prompt).parameters:
+        prompt = renderer.build_generation_prompt(messages, effort=effort)
+    else:
+        prompt = renderer.build_generation_prompt(messages)
     params = tinker.SamplingParams(**settings, stop=renderer.get_stop_sequences())
     with llm_call_span("tinker", model, messages, effort=effort, **settings) as record:
         resp = sampler.sample(prompt=prompt, num_samples=1, sampling_params=params)
