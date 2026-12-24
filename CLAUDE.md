@@ -34,7 +34,7 @@ guarantee the lockfile venv is used (matching CI).
 - Pass extra pytest args: `just test -k test_merger --tb=short`
 - CI runs lint + tests on every PR via `.github/workflows/test.yml`.
 - Key coverage areas include embedding similarity, lexical blocking, name-variant candidates, misfiled-location and misfiled-organization filtering, ALL CAPS recasing, spelling variants, per-type threshold resolution, embedding fingerprints, entity mergers, merge dispute agent routing, extraction caching/retry, canonical name selection, name variant detection, profile grounding, profile versioning, privacy mode enforcement, LLM multi-tool-call recovery, tracing (span nesting across threads, Instructor calls, `--local` endpoint guard), the web reader (`tests/test_frontend.py`: claims split as grounding splits them, verdict marks, pages on made-up tables), and corrections (`tests/test_corrections.py`: the file, contradictions, drawing them, the reader's forms; `tests/test_corrections_pass.py`: strikes cut and replaced, restatements, the edit guard, the run report, the reader after a run).
-- Async tests (`@pytest.mark.asyncio`) are excluded in CI due to a missing pytest-asyncio configuration.
+- Async tests (`@pytest.mark.asyncio`) run in CI via `pytest-asyncio` (`asyncio_default_fixture_loop_scope = "function"` in `pyproject.toml`), and CI installs `--extra anthropic --extra kitaru` alongside dev dependencies (`local-embeddings` stays local-only to avoid multi-GB CUDA wheel downloads on every PR).
 
 ## Architecture Overview
 

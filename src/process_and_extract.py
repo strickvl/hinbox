@@ -51,10 +51,7 @@ from src.utils.corrections import (
     last_states,
     load_corrections,
 )
-from src.utils.embeddings.similarity import (
-    ensure_local_embeddings_available,
-    reset_embedding_manager_cache,
-)
+from src.utils.embeddings.similarity import enable_local_privacy_mode
 from src.utils.extraction import configure_extraction_sidecar_cache
 from src.utils.file_ops import load_existing_entities, write_entities_table
 from src.utils.grounding import describe_claim_counts
@@ -807,11 +804,9 @@ def main():
     # Enforce privacy: when --local is active, force local embeddings
     # so no data leaves the machine.
     if args.local:
-        os.environ["EMBEDDING_MODE"] = "local"
-        reset_embedding_manager_cache()
-        ensure_local_embeddings_available()
+        enable_local_privacy_mode()
         log(
-            "Privacy mode: embeddings forced LOCAL (--local flag)",
+            "Privacy mode: embeddings forced LOCAL, HF Hub offline (--local flag)",
             level="info",
         )
 

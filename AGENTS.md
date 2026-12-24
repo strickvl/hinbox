@@ -84,7 +84,7 @@ This document helps contributors work effectively in this repository.
 - Framework: pytest (`tests/`, files `test_*.py`).
 - Write focused unit tests per module; prefer pure functions and fixtures.
 - All tests run without API keys or GPU — use mocks/stubs for LLM and embedding calls.
-- Async tests (`@pytest.mark.asyncio`) are excluded in CI; mark them appropriately.
+- Async tests (`@pytest.mark.asyncio`) run in CI via `pytest-asyncio` (`asyncio_default_fixture_loop_scope = "function"` in `pyproject.toml`).
 - Key coverage areas: embedding similarity, lexical blocking, per-type thresholds, fingerprints, merge dispute routing, extraction caching/retry, canonical name selection, name variants, profile grounding, profile versioning, privacy mode, LLM multi-tool-call recovery, the web reader.
 
 ## Commit & Pull Request Guidelines

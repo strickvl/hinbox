@@ -7,6 +7,7 @@ import pytest
 
 from src.utils.embeddings.similarity import (
     _MANAGER_CACHE,
+    enable_local_privacy_mode,
     ensure_local_embeddings_available,
     get_embedding_manager,
     reset_embedding_manager_cache,
@@ -63,5 +64,26 @@ class TestPrivacyEnforcementIntegration:
                 from src.utils.embeddings.manager import EmbeddingMode
 
                 assert manager.mode == EmbeddingMode.LOCAL
+        finally:
+            reset_embedding_manager_cache()
+
+
+class TestEnableLocalPrivacyMode:
+    """Test that --local privacy mode forces local embeddings and HF offline mode."""
+
+    def test_sets_local_embedding_mode_and_hf_hub_offline(self, monkeypatch):
+        monkeypatch.delenv("EMBEDDING_MODE", raising=False)
+        monkeypatch.delenv("HF_HUB_OFFLINE", raising=False)
+        _MANAGER_CACHE[("dummy", "cloud")] = "placeholder"
+        try:
+            with patch(
+                "src.utils.embeddings.similarity.find_spec",
+                return_value="<module spec>",
+            ):
+                enable_local_privacy_mode()
+
+            assert os.environ["EMBEDDING_MODE"] == "local"
+            assert os.environ["HF_HUB_OFFLINE"] == "1"
+            assert len(_MANAGER_CACHE) == 0
         finally:
             reset_embedding_manager_cache()

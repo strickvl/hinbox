@@ -33,9 +33,8 @@ from src.logging_config import log
 from src.process_and_extract import load_and_validate_articles
 from src.utils.corrections import corrections_path, load_corrections
 from src.utils.embeddings.similarity import (
-    ensure_local_embeddings_available,
+    enable_local_privacy_mode,
     get_embedding_manager,
-    reset_embedding_manager_cache,
 )
 from src.utils.entity_keys import plain_kind
 from src.utils.file_ops import write_entities_table
@@ -112,9 +111,7 @@ def main() -> int:
 
     model_type = "ollama" if args.local else "gemini"
     if args.local:
-        os.environ["EMBEDDING_MODE"] = "local"
-        reset_embedding_manager_cache()
-        ensure_local_embeddings_available()
+        enable_local_privacy_mode()
     check_task_models(model_type)
     config = DomainConfig(args.domain)
     cc = config.get_concurrency_config()

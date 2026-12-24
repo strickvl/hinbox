@@ -20,6 +20,14 @@ if TYPE_CHECKING:  # for type checkers only; avoids runtime import
 logger = get_logger("utils.embeddings.local")
 
 
+def _embedding_dimension(model: Any) -> Optional[int]:
+    """Read embedding dimension without triggering SentenceTransformers v6 warnings."""
+    getter = getattr(model, "get_embedding_dimension", None)
+    if getter is not None:
+        return getter()
+    return model.get_sentence_embedding_dimension()
+
+
 def _resolve_device(device: str) -> Optional[str]:
     """Resolve the device string for SentenceTransformer.
 
@@ -140,7 +148,7 @@ class LocalEmbeddingProvider(EmbeddingProvider):
             results[idx] = embedding.tolist()
 
         # Determine dimension from the model or first non-empty embedding
-        dim = model.get_sentence_embedding_dimension()
+        dim = _embedding_dimension(model)
 
         return EmbeddingResult(
             embeddings=results,
@@ -155,7 +163,7 @@ class LocalEmbeddingProvider(EmbeddingProvider):
         return {
             "type": "local",
             "model_name": self.config.model_name,
-            "embedding_dimension": model.get_sentence_embedding_dimension(),
+            "embedding_dimension": _embedding_dimension(model),
             "max_sequence_length": model.max_seq_length,
             "device": str(model.device),
         }
