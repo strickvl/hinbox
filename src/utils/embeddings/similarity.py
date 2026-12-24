@@ -125,8 +125,22 @@ def ensure_local_embeddings_available() -> None:
         )
 
 
+def enable_local_privacy_mode() -> None:
+    """Force local embeddings and Hugging Face offline mode for ``--local`` runs.
+
+    Setting ``HF_HUB_OFFLINE=1`` stops ``huggingface-hub`` (v2+) from making
+    outbound requests (such as refreshing a cached OAuth token) when loading a
+    cached embedding model with ``local_files_only=True``.
+    """
+    os.environ["EMBEDDING_MODE"] = "local"
+    os.environ["HF_HUB_OFFLINE"] = "1"
+    reset_embedding_manager_cache()
+    ensure_local_embeddings_available()
+
+
 __all__ = [
     "compute_similarity",
+    "enable_local_privacy_mode",
     "ensure_local_embeddings_available",
     "get_embedding_manager",
     "reset_embedding_manager_cache",

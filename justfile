@@ -182,9 +182,9 @@ check-file-length:
 test *args:
     uv run pytest tests/ -v {{args}}
 
-# Run tests the way CI does (async tests excluded)
+# Run tests the way CI does
 test-ci:
-    uv run pytest tests/ -v -m "not asyncio" --tb=short
+    uv run pytest tests/ -v --tb=short
 
 # Run CI-equivalent checks (GitHub Actions calls these same recipes)
 ci: lint check-file-length test-ci

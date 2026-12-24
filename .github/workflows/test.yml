@@ -22,7 +22,7 @@ jobs:
         run: uv python install 3.12
 
       - name: Install dependencies
-        run: uv sync --extra dev --group dev
+        run: uv sync --extra dev --group dev --extra anthropic --extra kitaru
 
       - name: Ruff check and format check
         run: just lint
@@ -45,7 +45,7 @@ jobs:
         run: uv python install 3.12
 
       - name: Install dependencies
-        run: uv sync --extra dev --group dev
+        run: uv sync --extra dev --group dev --extra anthropic --extra kitaru
 
       - name: Run tests
         run: just test-ci

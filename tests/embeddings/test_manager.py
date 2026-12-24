@@ -120,13 +120,16 @@ class TestEmbeddingManager:
         manager = EmbeddingManager(mode=EmbeddingMode.LOCAL)
 
         mock_embedding = [0.1, 0.2, 0.3]
+        mock_result = EmbeddingResult(
+            embeddings=[mock_embedding], model="test-local-model", dimension=3
+        )
         with patch.object(
-            manager.local_provider, "embed_single", return_value=mock_embedding
+            manager.local_provider, "embed_batch", return_value=mock_result
         ) as mock_embed:
             result = await manager.embed_text("test text")
 
             assert result == mock_embedding
-            mock_embed.assert_called_once_with("test text")
+            mock_embed.assert_called_once_with(["test text"])
 
     @pytest.mark.asyncio
     async def test_embed_text_cloud_mode(self):
@@ -134,13 +137,16 @@ class TestEmbeddingManager:
         manager = EmbeddingManager(mode=EmbeddingMode.CLOUD)
 
         mock_embedding = [0.4, 0.5, 0.6]
+        mock_result = EmbeddingResult(
+            embeddings=[mock_embedding], model="test-cloud-model", dimension=3
+        )
         with patch.object(
-            manager.cloud_provider, "embed_single", return_value=mock_embedding
+            manager.cloud_provider, "embed_batch", return_value=mock_result
         ) as mock_embed:
             result = await manager.embed_text("test text")
 
             assert result == mock_embedding
-            mock_embed.assert_called_once_with("test text")
+            mock_embed.assert_called_once_with(["test text"])
 
     @pytest.mark.asyncio
     async def test_embed_text_hybrid_mode_success(self):
@@ -148,14 +154,17 @@ class TestEmbeddingManager:
         manager = EmbeddingManager(mode=EmbeddingMode.HYBRID)
 
         mock_embedding = [0.7, 0.8, 0.9]
+        mock_result = EmbeddingResult(
+            embeddings=[mock_embedding], model="test-cloud-model", dimension=3
+        )
         with patch.object(
-            manager.cloud_provider, "embed_single", return_value=mock_embedding
+            manager.cloud_provider, "embed_batch", return_value=mock_result
         ) as mock_cloud:
             with patch.object(manager.local_provider, "embed_single") as mock_local:
                 result = await manager.embed_text("test text")
 
                 assert result == mock_embedding
-                mock_cloud.assert_called_once_with("test text")
+                mock_cloud.assert_called_once_with(["test text"])
                 mock_local.assert_not_called()
 
     @pytest.mark.asyncio
@@ -165,7 +174,7 @@ class TestEmbeddingManager:
 
         mock_local_embedding = [0.1, 0.2, 0.3]
         with patch.object(
-            manager.cloud_provider, "embed_single", side_effect=Exception("Cloud error")
+            manager.cloud_provider, "embed_batch", side_effect=Exception("Cloud error")
         ) as mock_cloud:
             with patch.object(
                 manager.local_provider,
@@ -175,7 +184,7 @@ class TestEmbeddingManager:
                 result = await manager.embed_text("test text")
 
                 assert result == mock_local_embedding
-                mock_cloud.assert_called_once_with("test text")
+                mock_cloud.assert_called_once_with(["test text"])
                 mock_local.assert_called_once_with("test text")
 
     @pytest.mark.asyncio

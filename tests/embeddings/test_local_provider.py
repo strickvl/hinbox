@@ -60,3 +60,68 @@ def test_four_threads_load_the_model_once(monkeypatch):
         t.join()
     assert len(loads) == 1
     assert len(got) == 4 and all(m is got[0] for m in got)
+
+
+@pytest.mark.asyncio
+async def test_prefers_get_embedding_dimension_over_deprecated_name(monkeypatch):
+    import numpy as np
+
+    called = []
+
+    class ModernModel:
+        device = "cpu"
+        max_seq_length = 256
+
+        def __init__(self, name, **_):
+            pass
+
+        def encode(self, texts, **_):
+            return np.ones((len(texts), 384), dtype=np.float32)
+
+        def get_embedding_dimension(self):
+            called.append("new")
+            return 384
+
+        def get_sentence_embedding_dimension(self):
+            called.append("old")
+            raise AssertionError("deprecated method should not be called")
+
+    monkeypatch.setitem(
+        sys.modules,
+        "sentence_transformers",
+        SimpleNamespace(SentenceTransformer=ModernModel),
+    )
+    provider = LocalEmbeddingProvider(EmbeddingConfig(model_name="all-MiniLM-L6-v2"))
+    res = await provider.embed_batch(["hello"])
+    info = provider.get_model_info()
+    assert res.dimension == 384
+    assert info["embedding_dimension"] == 384
+    assert called == ["new", "new"]
+
+
+@pytest.mark.asyncio
+async def test_falls_back_to_legacy_embedding_dimension_method(monkeypatch):
+    import numpy as np
+
+    class LegacyModel:
+        device = "cpu"
+        max_seq_length = 256
+
+        def __init__(self, name, **_):
+            pass
+
+        def encode(self, texts, **_):
+            return np.ones((len(texts), 384), dtype=np.float32)
+
+        def get_sentence_embedding_dimension(self):
+            return 384
+
+    monkeypatch.setitem(
+        sys.modules,
+        "sentence_transformers",
+        SimpleNamespace(SentenceTransformer=LegacyModel),
+    )
+    provider = LocalEmbeddingProvider(EmbeddingConfig(model_name="all-MiniLM-L6-v2"))
+    res = await provider.embed_batch(["hello"])
+    assert res.dimension == 384
+    assert provider.get_model_info()["embedding_dimension"] == 384
