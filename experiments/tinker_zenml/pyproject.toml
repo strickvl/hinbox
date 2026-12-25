@@ -5,7 +5,7 @@ description = "ZenML pipeline that fine-tunes Hinbox's citation checker on Tinke
 requires-python = ">=3.12,<3.13"
 dependencies = [
     "hinbox[anthropic]",
-    "zenml[local]==0.99.0",
+    "zenml[local]==0.100.0",
     "tinker>=0.40.1",
     "tinker-cookbook>=0.7.1",
     "kitaru[cli,worker]>=0.27.8,<0.28",
