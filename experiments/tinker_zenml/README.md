@@ -2,7 +2,7 @@
 
 The goal: a small local model (Inkling 2 Mini, LoRA-tuned on Tinker) that checks Hinbox's citations as well as a cloud judge (Haiku, Sonnet, Opus) at a fraction of the cost and time, and runs with no internet once its weights are downloaded. This folder is the part that runs the training as a ZenML pipeline; the rest of the loop lives in Hinbox (`just citecheck`, `scripts/kitaru_step.py`, `scripts/kitaru_evaluators/`).
 
-It is its own uv project (ZenML 0.99, Tinker SDK, tinker-cookbook, Kitaru 0.27.8), so none of that enters Hinbox's main environment. Everything it writes that holds article text stays in the `--data-dir` you give it (keep that under `data/`). ZenML only receives paths, counts, the checkpoint name and scores.
+It is its own uv project (ZenML 0.100, Tinker SDK, tinker-cookbook, Kitaru 0.27.8), so none of that enters Hinbox's main environment. Everything it writes that holds article text stays in the `--data-dir` you give it (keep that under `data/`). ZenML only receives paths, counts, the checkpoint name and scores.
 
 ## What happens, start to finish
 
