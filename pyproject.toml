@@ -82,6 +82,7 @@ ignore = [
 [dependency-groups]
 dev = [
     "deadcode>=2.4.1",
+    "httpx2>=2.12.0",
     "ipython>=8.37.0",
     "pytest>=8.3.4",
     "pytest-asyncio>=1.0.0",
