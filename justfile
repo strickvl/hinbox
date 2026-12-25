@@ -189,5 +189,9 @@ test-ci:
 # Run CI-equivalent checks (GitHub Actions calls these same recipes)
 ci: lint check-file-length test-ci
 
+# Local-only smoke checks that CI skips (local embeddings, Parquet round-trip, web reader export, local OTLP tracing)
+smoke-local *args:
+    uv run --extra dev --group dev --extra local-embeddings --extra anthropic --extra kitaru python -m scripts.local_smoke {{args}}
+
 # Format then lint
 check-code: format lint
