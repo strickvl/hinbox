@@ -19,10 +19,6 @@ dev = ["pytest>=8"]
 
 [tool.uv]
 package = false
-# Same SDK versions as Hinbox's own lockfile, so a replay calls a model the
-# way the pipeline does (instructor 1.17 with the newest anthropic sends a
-# forced tool choice Sonnet 5.5 refuses)
-constraint-dependencies = ["instructor==1.15.1", "anthropic==0.88.0"]
 
 [tool.uv.sources]
 hinbox = { path = "../..", editable = true }
