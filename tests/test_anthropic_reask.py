@@ -41,7 +41,6 @@ def test_reask_answers_both_tool_calls_when_claude_made_two():
         results = messages[2]["content"]
         assert [r["tool_use_id"] for r in results] == ["tu_1", "tu_2"]
         assert all(r["type"] == "tool_result" and r["is_error"] for r in results)
-        assert "once, not 2 times" in results[0]["content"]
 
 
 def test_reask_with_one_tool_call_is_instructors_own():

@@ -5,7 +5,7 @@ open connections, for every model call. After about 7,000 calls every new
 connection to the model server failed with "Connection error".
 """
 
-from unittest.mock import patch
+from unittest.mock import MagicMock, patch
 
 from src.utils import llm
 from src.utils.provider_routing import resolve_chat_target
@@ -14,7 +14,9 @@ from src.utils.provider_routing import resolve_chat_target
 def test_every_call_to_one_target_reuses_one_client(monkeypatch):
     monkeypatch.setenv("OLLAMA_API_URL", "http://beast:8080/v1")
     target = resolve_chat_target("ollama/local-qwen36-32k")
-    with patch.object(llm, "OpenAI") as fake_openai:
+    with patch.object(
+        llm, "OpenAI", return_value=MagicMock(spec=llm.OpenAI)
+    ) as fake_openai:
         first = llm._create_raw_client(target)
         assert llm._create_raw_client(target) is first
         json_mode = llm.instructor.Mode.JSON_SCHEMA
