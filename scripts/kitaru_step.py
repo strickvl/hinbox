@@ -36,7 +36,10 @@ Register it as each step agent's run command,
         runtime_capabilities: {overrides: true, tool_policies: false}
 
 (Hinbox has no tools; Instructor's tool call is structured output.) Run the
-worker with ``just kitaru-worker``, which gives it ``.env``'s API keys. Of the
+worker with ``just kitaru-worker --claim agent --claim evaluator`` (Kitaru
+0.31+ does not claim ``agent`` replay tasks by default, and passing ``--claim``
+replaces the defaults; use ``--claim agent=<AGENT_VERSION_ID>`` in a shared
+workspace), which gives it ``.env``'s API keys. Of the
 replay overrides ``model`` and ``model_params`` are applied: the parameters
 (``temperature``, ``max_tokens``, ``top_p``, ``seed``, ``reasoning_effort``,
 ``frequency_penalty``) go

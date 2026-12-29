@@ -30,6 +30,9 @@ jobs:
       - name: File length check
         run: just check-file-length
 
+      - name: Lockfile check
+        run: just check-locks
+
   test:
     runs-on: ubuntu-latest
     steps:

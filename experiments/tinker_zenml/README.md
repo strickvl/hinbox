@@ -2,7 +2,7 @@
 
 The goal: a small local model (Inkling 2 Mini, LoRA-tuned on Tinker) that checks Hinbox's citations as well as a cloud judge (Haiku, Sonnet, Opus) at a fraction of the cost and time, and runs with no internet once its weights are downloaded. This folder is the part that runs the training as a ZenML pipeline; the rest of the loop lives in Hinbox (`just citecheck`, `scripts/kitaru_step.py`, `scripts/kitaru_evaluators/`).
 
-It is its own uv project (ZenML 0.100, Tinker SDK, tinker-cookbook, Kitaru 0.27.8), so none of that enters Hinbox's main environment. Everything it writes that holds article text stays in the `--data-dir` you give it (keep that under `data/`). ZenML only receives paths, counts, the checkpoint name and scores.
+It is its own uv project (ZenML 0.100, Tinker SDK, tinker-cookbook, Kitaru 0.31), so none of that enters Hinbox's main environment. Everything it writes that holds article text stays in the `--data-dir` you give it (keep that under `data/`). ZenML only receives paths, counts, the checkpoint name and scores.
 
 ## What happens, start to finish
 
@@ -40,7 +40,7 @@ uvx --from 'kitaru[cli]' kitaru evaluator register hinbox-citation-check-checks 
     --script scripts/kitaru_evaluators/citation_check_checks.py \
     --entrypoint evaluate --agent-id <hinbox-citation-check agent id>
 just kitaru-describe               # the evaluator's description on its dashboard page
-just kitaru-worker-tinker          # keep it running: it does the replays and evaluations
+just kitaru-worker-tinker --claim agent --claim evaluator  # replays + evaluations (Kitaru 0.31+ requires --claim agent; --claim replaces defaults; use agent=<AGENT_VERSION_ID> in shared workspaces)
 ```
 
 ## Commands, in order
