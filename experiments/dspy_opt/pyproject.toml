@@ -5,7 +5,7 @@ description = "DSPy prompt-optimisation experiments for Hinbox (kept out of the 
 requires-python = ">=3.12,<3.13"
 dependencies = [
     "hinbox",
-    "dspy[optuna]==3.5.0",
+    "dspy[optuna]==3.5.1",
 ]
 
 [project.optional-dependencies]
