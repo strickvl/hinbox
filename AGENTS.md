@@ -60,7 +60,7 @@ This document helps contributors work effectively in this repository.
 - Run tests: `just test` (pass extra pytest args: `just test -k test_merger`)
 - Lint: `just lint`
 - Format: `just format`
-- CI-equivalent checks: `just ci` (lint, file-length check, tests — the same recipes GitHub Actions calls)
+- CI-equivalent checks: `just ci` (lint, file-length check, lockfile check across all three projects, tests — the same recipes GitHub Actions calls)
 - Local-only smoke checks (local embeddings, Parquet round-trip, web reader export, local OTLP tracing): `just smoke-local` (`scripts/local_smoke.py`)
 - **File length limit**: `just check-file-length` fails if any tracked `.py` file is over 1000 lines. It runs in `just ci` and in GitHub Actions. Split the file rather than raising the limit.
 - Process articles: `just process --domain <name> --limit N`

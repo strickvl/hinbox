@@ -94,6 +94,7 @@ kitaru-worker *args:
     uv run --env-file .env --extra kitaru kitaru worker start {{args}}
 
 # Kitaru worker in the Tinker experiment's environment, so a replay can sample a Tinker checkpoint (`tinker://...`) as the citation checker
+# (e.g. `just kitaru-worker-tinker --claim agent --claim evaluator`; Kitaru 0.31+ requires `--claim agent` for replays)
 kitaru-worker-tinker *args:
     uv run --env-file .env --project experiments/tinker_zenml kitaru worker start {{args}}
 
@@ -178,6 +179,12 @@ lint:
 check-file-length:
     uv run python scripts/check_file_length.py
 
+# Fail if any project lockfile is out of sync with its pyproject.toml
+check-locks:
+    uv lock --check
+    uv lock --check --project experiments/dspy_opt
+    uv lock --check --project experiments/tinker_zenml
+
 # Run tests
 test *args:
     uv run pytest tests/ -v {{args}}
@@ -187,7 +194,7 @@ test-ci:
     uv run pytest tests/ -v --tb=short
 
 # Run CI-equivalent checks (GitHub Actions calls these same recipes)
-ci: lint check-file-length test-ci
+ci: lint check-file-length check-locks test-ci
 
 # Local-only smoke checks that CI skips (local embeddings, Parquet round-trip, web reader export, local OTLP tracing)
 smoke-local *args:
