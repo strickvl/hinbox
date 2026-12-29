@@ -439,7 +439,7 @@ requires-dist = [
     { name = "beautifulsoup4", specifier = ">=4.13.3" },
     { name = "instructor", specifier = ">=1.14" },
     { name = "jinja2", specifier = ">=3.1" },
-    { name = "kitaru", extras = ["cli", "worker"], marker = "extra == 'kitaru'", specifier = ">=0.27.8,<0.28" },
+    { name = "kitaru", extras = ["cli", "worker"], marker = "extra == 'kitaru'", specifier = ">=0.27.8,<0.32" },
     { name = "markdown", specifier = ">=3.7" },
     { name = "numpy", specifier = ">=2.0.0,<3.0.0" },
     { name = "openai", specifier = ">=1.0" },
