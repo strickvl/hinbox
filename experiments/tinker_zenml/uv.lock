@@ -786,7 +786,7 @@ requires-dist = [
     { name = "aws-profile-manager", specifier = ">=0.7.3" },
     { name = "boto3", specifier = ">=1.43.117" },
     { name = "hinbox", extras = ["anthropic"], editable = "../../" },
-    { name = "kitaru", extras = ["cli", "worker"], specifier = ">=0.27.8,<0.28" },
+    { name = "kitaru", extras = ["cli", "worker"], specifier = ">=0.27.8,<0.32" },
     { name = "s3fs", specifier = ">2022.3.0,!=2025.3.1" },
     { name = "tinker", specifier = ">=0.40.1" },
     { name = "tinker-cookbook", specifier = ">=0.7.1" },
@@ -1080,15 +1080,15 @@ wheels = [
 
 [[package]]
 name = "kitaru"
-version = "0.27.8"
+version = "0.31.0"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "httpx" },
     { name = "pydantic" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/3c/58/626888e772b140729e759eff54c6676f261412ed33a58c1c565e7b289f40/kitaru-0.27.8.tar.gz", hash = "sha256:44c98057bbf3dc7e2e449cc701e53b28ed8d42b0407a3f8db6e6d06e41ca7f89", size = 7523311, upload-time = "2026-11-25T15:28:11.993Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/12/f6/fcb70683321ca4be3e823f58f32ef9b4feff94ae0fc097248110a6b857ad/kitaru-0.31.0.tar.gz", hash = "sha256:d0c3a8bc6bb31cb45b130a159eae68ad6741f8ddbf88af08b858138dc442972d", size = 7654464, upload-time = "2026-12-15T15:55:43.914Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/d8/ae/b49318bb74ba3029e60c3c521bf7c2d8d9d54b0a9465fefcb3639896f8fa/kitaru-0.27.8-py3-none-any.whl", hash = "sha256:ea332f5480cec7ca992fcdff96c4d46830a72656639b3167f15f6e2f125d0f27", size = 3824405, upload-time = "2026-11-25T15:28:09.883Z" },
+    { url = "https://files.pythonhosted.org/packages/ea/19/806b982e97a1cae32f0d46875354f4ec3704cd5c635a2de84745fa7d7843/kitaru-0.31.0-py3-none-any.whl", hash = "sha256:649436466c7ae9f921aef10e09b515cba03e504e1ed960df0f28a7eaf10ef86a", size = 3886809, upload-time = "2026-12-15T15:55:41.492Z" },
 ]
 
 [package.optional-dependencies]
